@@ -4,17 +4,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
+<!--
+  보안 정책(CSP). 이 페이지가 불러오거나 접속할 수 있는 곳을 아래 목록으로 제한한다.
+   - 스크립트는 이 저장소 안의 파일만 실행한다 (HTML 안에 직접 적은 스크립트·onclick 은 실행되지 않는다)
+   - 외부 접속은 Firebase(로그인·데이터)와 글꼴(jsDelivr)뿐이다
+  새 외부 서비스를 붙일 때는 여기에 주소를 추가해야 동작한다. → README '보안'
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- 다른 사이트로 나가는 요청에는 주소 전체가 아니라 출처(도메인)만 알린다. Firebase API 키의 '웹사이트 제한'이 이 값을 확인하므로 no-referrer 로 바꾸면 안 된다 -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0074dc">
 <title>운수대통로지스 경영 분석 대시보드</title>
 <link rel="icon" type="image/png" href="assets/img/symbol.png">
 <link rel="apple-touch-icon" href="assets/img/symbol.png">
 
-<!-- 저장된 테마를 화면이 그려지기 전에 적용한다 (어두운 테마 사용자의 번쩍임 방지) -->
-<script>try { if (localStorage.getItem('ud-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
+<!-- 화면이 그려지기 전에 실행: 틀(iframe) 차단, 저장된 테마 적용 -->
+<script src="assets/js/theme-init.js?v=2.1.0"></script>
 
+<!-- 글꼴 (버전 고정 + 무결성 해시). 내려받지 못해도 기기 기본 글꼴로 정상 동작한다 -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="assets/css/app.css?v=2.0.0">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" integrity="sha384-GIdEBaqGN9mNkDkMkzMHW8EKUqtpPIe/sLj1X7DIrnc9uPtLROJgmuDlh+3rBw0j" crossorigin="anonymous">
+<link rel="stylesheet" href="assets/css/app.css?v=2.1.0">
 </head>
 <body>
 
@@ -138,14 +148,14 @@
         <button class="btn btn-quiet" data-nav="hub"><svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg> 처음으로</button>
         <div class="upload-head">
           <h1>재무관리</h1>
-          <p>자금보고 엑셀을 올리면 달별로 보관합니다. 같은 달 파일을 다시 올리면 새 파일로 바뀝니다.</p>
+          <p>자금보고 엑셀을 올리면 달별로 보관합니다. 여러 달 파일을 한 번에 올릴 수 있고, 같은 달 파일을 다시 올리면 새 파일로 바뀝니다.</p>
         </div>
         <div class="dropzone" id="financeDropzone" role="button" tabindex="0" aria-label="재무관리 엑셀 파일 올리기">
           <svg class="icon icon-lg dz-icon" aria-hidden="true"><use href="#i-upload"></use></svg>
           <div class="dz-main">엑셀 파일을 끌어다 놓거나 눌러서 선택</div>
           <div class="dz-hint">.xlsx · 통장내역, 거래통합, 손익계산서 시트 · 파일명에 '26년7월'처럼 연월 표기</div>
         </div>
-        <input type="file" id="financeFileInput" accept=".xlsx,.xls" hidden>
+        <input type="file" id="financeFileInput" accept=".xlsx,.xls" multiple hidden>
         <div class="spinner" id="financeSpinner" hidden></div>
         <div class="upload-controls" id="financeControls" hidden>
           <div>
@@ -175,22 +185,22 @@
 
 <div id="toastHost" aria-live="polite"></div>
 
-<!-- 외부 라이브러리 (버전 고정). cdnjs 파일은 무결성 해시로 변조를 막는다 -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<!-- 외부 라이브러리. 저장소 안(assets/vendor)에 버전을 고정해 두고 쓴다 → 목록·해시는 assets/vendor/VERSIONS.json -->
+<script src="assets/vendor/xlsx.full.min.js?v=0.20.3"></script>
+<script src="assets/vendor/chart.umd.min.js?v=4.4.1"></script>
+<script src="assets/vendor/firebase-app-compat.js?v=10.12.0"></script>
+<script src="assets/vendor/firebase-firestore-compat.js?v=10.12.0"></script>
+<script src="assets/vendor/firebase-auth-compat.js?v=10.12.0"></script>
 
 <!-- 앱 코드. 순서를 지킨다. 수정 후 배포할 때는 ?v= 값을 올려 브라우저 캐시를 갱신한다 -->
-<script src="assets/js/config.js?v=2.0.0"></script>
-<script src="assets/js/utils.js?v=2.0.0"></script>
-<script src="assets/js/store.js?v=2.0.0"></script>
-<script src="assets/js/parse-profit.js?v=2.0.0"></script>
-<script src="assets/js/parse-finance.js?v=2.0.0"></script>
-<script src="assets/js/charts.js?v=2.0.0"></script>
-<script src="assets/js/view-profit.js?v=2.0.0"></script>
-<script src="assets/js/view-finance.js?v=2.0.0"></script>
-<script src="assets/js/app.js?v=2.0.0"></script>
+<script src="assets/js/config.js?v=2.1.0"></script>
+<script src="assets/js/utils.js?v=2.1.0"></script>
+<script src="assets/js/store.js?v=2.1.0"></script>
+<script src="assets/js/parse-profit.js?v=2.1.0"></script>
+<script src="assets/js/parse-finance.js?v=2.1.0"></script>
+<script src="assets/js/charts.js?v=2.1.0"></script>
+<script src="assets/js/view-profit.js?v=2.1.0"></script>
+<script src="assets/js/view-finance.js?v=2.1.0"></script>
+<script src="assets/js/app.js?v=2.1.0"></script>
 </body>
 </html>

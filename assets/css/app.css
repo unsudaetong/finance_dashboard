@@ -209,7 +209,7 @@ button { cursor: pointer; }
 .select-inline, .input-inline { width: auto; }
 
 .spinner { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; margin: 18px auto; }
-.error-msg { margin-top: 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--bad); font-size: 13px; }
+.error-msg { white-space: pre-line; margin-top: 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--bad); font-size: 13px; }
 
 /* 알림 */
 #toastHost { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
@@ -312,6 +312,19 @@ button { cursor: pointer; }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 .toolbar .input { width: 220px; }
 .toolbar-label { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.toolbar .spacer { flex: 1; }
+
+/* 자료 점검 알림 (엑셀 합계·잔액이 맞지 않을 때) */
+.notice { margin-bottom: 20px; border: 1px solid var(--line); border-left: 4px solid var(--ink-3); border-radius: var(--radius-sm); background: var(--surface); font-size: 13px; }
+.notice.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.notice.info { border-left-color: var(--primary); }
+.notice summary { padding: 11px 14px; font-weight: 600; cursor: pointer; }
+.notice.warn summary { color: var(--warn); }
+.notice ul { list-style: none; margin: 0; padding: 0 14px 4px; display: grid; gap: 8px; }
+.notice li { display: grid; gap: 2px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--surface); }
+.notice li span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.notice p { padding: 6px 14px 12px; font-size: 12px; color: var(--ink-3); }
+.vs { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 500; }
 .chip:hover { border-color: var(--primary); }

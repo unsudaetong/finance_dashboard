@@ -6,7 +6,7 @@
  */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const XLSX = require('xlsx');
+const XLSX = require('../assets/vendor/xlsx.full.min.js');
 const fx = require('./fixtures');
 const finance = require('../assets/js/parse-finance.js');
 const profit = require('../assets/js/parse-profit.js');
@@ -111,4 +111,43 @@ test('수익률: 시트 선별·기간·센터 데이터', () => {
 test('수익률: 시트 이름의 기간·지급월', () => {
   assert.deepEqual(profit.parseSheetPeriod('25년 12월 수익 계산(26년 1월 지급)'),
     { year: 2025, month: 12, quarter: 4, label: '2025년 12월', payLabel: '2026년 1월 지급' });
+});
+
+test('재무: 자료 점검 — 정상 자료는 지적 사항이 없다', () => {
+  for (const [y, m] of fx.FINANCE_PERIODS) {
+    const f = fx.makeFinanceWorkbook(y, m);
+    const D = finance.extractFinanceData(read(f.workbook));
+    assert.deepEqual(finance.checkIntegrity(D, finance.resolvePeriod(f.fileName, D.period, D.transactions)), []);
+  }
+});
+
+test('재무: 자료 점검 — 합계·잔액·계정 누락을 찾아낸다', () => {
+  const f = fx.makeFinanceWorkbook(2026, 7);
+  const parse = () => finance.extractFinanceData(read(f.workbook));
+  const period = { year: 2026, month: 7 };
+  const titles = D => finance.checkIntegrity(D, period).map(i => i.title);
+
+  // 합계 수식 범위에서 마지막 항목(기타매출원가)이 빠진 엑셀
+  let D = parse();
+  D.cogsTotal -= D.cogs.find(i => i.name === '기타매출원가').amount;
+  assert.deepEqual(titles(D), ['매출원가 합계가 항목을 더한 값과 다릅니다', '매출총이익이 계산값과 다릅니다']);
+  assert.match(finance.checkIntegrity(D, period)[0].detail, /차이 -[\d,]+원/);
+
+  // 통장 잔액이 거래내역과 맞지 않음
+  D = parse();
+  D.accounts[0].end += 50000;
+  assert.deepEqual(titles(D), [`${D.accounts[0].name}: 잔액이 거래내역과 맞지 않습니다`]);
+
+  // 계정·통장이 비어 있는 거래, 다른 달 거래
+  D = parse();
+  D.transactions[0].acct = '';
+  D.transactions[1].bank = '모르는통장';
+  D.transactions[2].date = '2026-06-30';
+  assert.deepEqual(titles(D), ['계정이 지정되지 않은 거래 1건', '통장을 알 수 없는 거래 1건', '2026년 7월이 아닌 날짜의 거래 1건']);
+  assert.deepEqual(finance.checkIntegrity(D, period).map(i => i.level), ['warn', 'warn', 'info']);
+
+  // 1원 이하 차이(반올림)는 지적하지 않는다
+  D = parse();
+  D.sgaTotal += 0.6;
+  assert.deepEqual(titles(D), []);
 });

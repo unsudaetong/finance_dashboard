@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
 
-  const XLSX = root.XLSX || (typeof require === 'function' ? require('xlsx') : null);
+  const XLSX = root.XLSX || (typeof require === 'function' ? require('../vendor/xlsx.full.min.js') : null);
 
   /** 센터가 아닌 열 (합계·넘버 관련 열) */
   const SKIP_COLUMNS = ['합  계', '합 계', '넘버지입료', '넘버사용료'];

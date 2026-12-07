@@ -47,6 +47,33 @@
   /** 통장 색: 파일에 나온 순서대로 계열색을 배정. 8개를 넘으면 회색 */
   const accountColor = (t, i) => t.series[i] || t.muted;
 
+  /** 조회 중인 달의 바로 앞 자료. 연속한 달이면 '전월', 아니면 'N월'로 부른다 */
+  function previousOf(idx) {
+    const prev = idx > 0 ? months()[idx - 1] : null;
+    if (!prev) return null;
+    const cur = months()[idx];
+    const adjacent = cur.year * 12 + cur.month - (prev.year * 12 + prev.month) === 1;
+    return { ...prev, short: adjacent ? '전월' : `${prev.year !== cur.year ? prev.year + '년 ' : ''}${prev.month}월` };
+  }
+
+  /** 증감률(%). 기준값이 0이면 계산하지 않는다 */
+  const changeRate = (now, before) => (before ? round1(((now - before) / Math.abs(before)) * 100) : null);
+
+  /** 자료 점검 결과. 확인할 항목이 있으면 펼쳐 볼 수 있는 알림, 없으면 통과 배지 */
+  function integrityHtml(sel) {
+    const issues = UD.parseFinance.checkIntegrity(sel.D, sel);
+    if (!issues.length) return { badge: '<span class="status good" title="합계·이익 계산, 통장 잔액, 계정 지정을 점검했습니다">자료 점검 통과</span>', notice: '' };
+    const warns = issues.filter(i => i.level === 'warn').length;
+    return {
+      badge: '',
+      notice: `<details class="notice ${warns ? 'warn' : 'info'}"${warns ? ' open' : ''}>
+        <summary>자료 점검: 확인할 항목 ${issues.length}건</summary>
+        <ul>${issues.map(i => `<li><strong>${esc(i.title)}</strong><span>${esc(i.detail)}</span></li>`).join('')}</ul>
+        <p>보고서 숫자는 엑셀에 적힌 값 그대로입니다. 원본 엑셀을 확인해 고친 뒤 다시 올리세요.</p>
+      </details>`,
+    };
+  }
+
   function pageHead(title, sel, metaHtml, extraBadge = '') {
     const state = UD.state.finance;
     return `
@@ -102,11 +129,12 @@
 
     const tabs = [
       { id: 'bank', label: '통장현황', render: p => renderBank(p, D) },
-      { id: 'tx', label: '거래내역', render: p => renderTransactions(p, D) },
+      { id: 'tx', label: '거래내역', render: p => renderTransactions(p, D, sel) },
     ];
+    const check = integrityHtml(sel);
     dash.innerHTML = pageHead('주간보고', sel,
       `${U.dateStamp()} 기준<br>거래 ${fmtInt(D.transactions.length)}건`,
-      sel.week ? `<span class="badge badge-neutral">${sel.week}주차</span>` : '') + tabsHtml(tabs);
+      (sel.week ? `<span class="badge badge-neutral">${sel.week}주차</span>` : '') + check.badge) + check.notice + tabsHtml(tabs);
     wireHead(dash, sel, '주간보고', renderWeekly);
     mountTabs(dash, tabs);
   }
@@ -216,7 +244,19 @@
     <td class="r">${tx.out > 0 ? amountSpan(tx.out) : '<span class="muted">-</span>'}</td>
     <td class="r">${tx.in > 0 ? amountSpan(tx.in) : '<span class="muted">-</span>'}</td></tr>`;
 
-  function renderTransactions(panel, D) {
+  /** 화면에 걸러진 거래를 엑셀로 저장한다. 값은 모두 문자열·숫자 셀로 쓰므로 '='로 시작하는 내용도 수식으로 실행되지 않는다 */
+  function exportTransactions(list, label) {
+    const rows = [['거래일', '거래내용', '메모', '계정', '통장', '출금', '입금']]
+      .concat(list.map(t => [t.date, t.desc, t.memo, t.acct, t.bank, t.out || null, t.in || null]));
+    rows.push(['합계', '', '', '', '', sum(list, t => t.out), sum(list, t => t.in)]);
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet['!cols'] = [12, 34, 30, 16, 18, 14, 14].map(wch => ({ wch }));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, '거래내역');
+    XLSX.writeFile(book, `거래내역_${String(label).replace(/[\\/:*?"<>|\s]+/g, '_')}_${U.dateStamp().replace(/\./g, '')}.xlsx`);
+  }
+
+  function renderTransactions(panel, D, sel) {
     const uniq = pick => [...new Set(D.transactions.map(pick).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
     const option = v => `<option value="${esc(v)}">${esc(v)}</option>`;
     const pageSize = UD.config.txPageSize;
@@ -230,6 +270,8 @@
           <option value="">입출금 전체</option><option value="out">출금만</option><option value="in">입금만</option>
         </select>
         <input class="input" id="fSearch" type="search" placeholder="거래내용·메모 검색" aria-label="거래내용·메모 검색">
+        <span class="spacer"></span>
+        <button class="btn" id="txExport">${U.icon('download')} 엑셀로 저장</button>
       </div>
       <div class="tx-summary" id="txSummary" aria-live="polite"></div>
       <div class="table-wrap scroll"><table>
@@ -238,15 +280,19 @@
       </table></div>
       <div id="txMore" style="text-align:center"></div>`;
 
-    const draw = () => {
+    const filtered = () => {
       const bank = $('#fBank', panel).value;
       const acct = $('#fAcct', panel).value;
       const type = $('#fType', panel).value;
       const q = $('#fSearch', panel).value.trim().toLowerCase();
-      const list = D.transactions.filter(tx =>
+      return D.transactions.filter(tx =>
         (!bank || tx.bank === bank) && (!acct || tx.acct === acct) &&
         (type !== 'out' || tx.out > 0) && (type !== 'in' || tx.in > 0) &&
         (!q || tx.desc.toLowerCase().includes(q) || tx.memo.toLowerCase().includes(q)));
+    };
+    const draw = () => {
+      const list = filtered();
+      $('#txExport', panel).disabled = !list.length;
 
       $('#txSummary', panel).innerHTML =
         `<span>총 <strong>${fmtInt(list.length)}건</strong></span>` +
@@ -264,6 +310,10 @@
     const reset = () => { shown = pageSize; draw(); };
     ['fBank', 'fAcct', 'fType'].forEach(id => $('#' + id, panel).addEventListener('change', reset));
     $('#fSearch', panel).addEventListener('input', U.debounce(reset, 150));
+    $('#txExport', panel).addEventListener('click', () => {
+      try { exportTransactions(filtered(), sel.weekLabel); }
+      catch (e) { console.error('엑셀 저장 실패:', e); U.toast('엑셀로 저장하지 못했습니다.', 'error'); }
+    });
     draw();
   }
 
@@ -280,21 +330,26 @@
     C.destroyAll();
     UD.app.showScreen('finMonthlyDashboard', () => renderMonthly(UD.state.finance.idx));
 
+    const prev = previousOf(UD.state.finance.idx);
+    const pm = prev ? metrics(prev.D) : null;
+    const vs = html => (prev ? `<span class="vs">${esc(prev.short)} 대비 ${html}</span>` : '');
+    const check = integrityHtml(sel);
+
     const tabs = [
-      { id: 'pnl', label: '손익계산서', render: p => renderPnl(p, D, m) },
+      { id: 'pnl', label: '손익계산서', render: p => renderPnl(p, D, m, prev) },
       { id: 'overview', label: '경영 개요', render: p => renderOverview(p, D, m) },
       { id: 'trend', label: '월별 추이', render: renderTrend },
       { id: 'ratio', label: '재무비율', render: p => renderRatio(p, D, m) },
       { id: 'quarter', label: '분기별 비교', render: renderQuarterly },
       { id: 'year', label: '연도별 비교', render: renderYearly },
     ];
-    dash.innerHTML = pageHead('월간보고', sel, `${U.dateStamp()} 기준<br>${months().length}개 월 데이터`) + `
+    dash.innerHTML = pageHead('월간보고', sel, `${U.dateStamp()} 기준<br>${months().length}개 월 데이터`, check.badge) + `
       <div class="kpis">
-        ${kpi('매출액', amountSpan(D.revTotal), `${D.revenue.length}개 항목`)}
-        ${kpi('영업이익', amountSpan(D.opIncome), `영업이익률 ${m.opRate}% ${ratioChip('opRate', m.opRate)}`, D.opIncome < 0 ? 'neg' : '')}
-        ${kpi('경상이익', amountSpan(D.netIncome), `경상이익률 ${m.netRate}% ${ratioChip('netRate', m.netRate)}`, D.netIncome < 0 ? 'neg' : '')}
-        ${kpi('통장 잔액 합계', amountSpan(m.totalBal), `입금 ${fmtAmount(m.totalIn)} · 출금 ${fmtAmount(m.totalOut)}`)}
-      </div>` + tabsHtml(tabs) +
+        ${kpi('매출액', amountSpan(D.revTotal), prev ? vs(deltaHtml(changeRate(D.revTotal, prev.D.revTotal), '%')) : `${D.revenue.length}개 항목`)}
+        ${kpi('영업이익', amountSpan(D.opIncome), `영업이익률 ${m.opRate}% ${ratioChip('opRate', m.opRate)}${vs(deltaHtml(D.opIncome - (prev ? prev.D.opIncome : 0), '원'))}`, D.opIncome < 0 ? 'neg' : '')}
+        ${kpi('경상이익', amountSpan(D.netIncome), `경상이익률 ${m.netRate}% ${ratioChip('netRate', m.netRate)}${vs(deltaHtml(D.netIncome - (prev ? prev.D.netIncome : 0), '원'))}`, D.netIncome < 0 ? 'neg' : '')}
+        ${kpi('통장 잔액 합계', amountSpan(m.totalBal), prev ? vs(deltaHtml(m.totalBal - pm.totalBal, '원')) : `입금 ${fmtAmount(m.totalIn)} · 출금 ${fmtAmount(m.totalOut)}`)}
+      </div>` + check.notice + tabsHtml(tabs) +
       `<p class="panel-note" style="margin-top:8px">${esc(D.company || '')}${D.company ? ' · ' : ''}${esc(sel.weekLabel)}</p>`;
     wireHead(dash, sel, '월간보고', renderMonthly);
     mountTabs(dash, tabs);
@@ -302,7 +357,10 @@
 
   // ── 손익계산서 ────────────────────────────────────────────────
 
-  function renderPnl(panel, D, m) {
+  /**
+   * @param {object|null} prev 직전 자료 (previousOf 결과). 있으면 '전월'·'증감' 열을 붙인다
+   */
+  function renderPnl(panel, D, m, prev) {
     if (!D.revTotal && !D.cogs.length && !D.sga.length) {
       panel.innerHTML = emptyState('손익계산서 데이터가 없습니다', "이름에 '손익' 또는 '계정별원장'이 들어간 시트가 필요합니다. 엑셀에서 열어 저장한 파일인지도 확인하세요.");
       return;
@@ -311,21 +369,29 @@
     const bar = ratio => `<span class="cell-bar" style="width:${Math.min(Math.abs(ratio) * 100, 100)}%"></span>`;
     const pctText = ratio => (ratio ? (ratio * 100).toFixed(2) + '%' : '');
 
-    const group = title => `<tr class="group"><td colspan="5">${title}</td></tr>`;
-    const item = i => {
+    // 전월 비교 칸. 비용(매출원가·판관비)은 줄어드는 쪽이 좋은 방향이다
+    const P = prev ? prev.D : null;
+    const compare = (now, before, isCost) => (!P ? '' : before == null
+      ? '<td class="r muted">-</td><td class="r muted">신규</td>'
+      : `<td class="r muted">${amountSpan(before)}</td><td class="r">${deltaHtml(now - before, '원', isCost)}</td>`);
+    const before = (list, name) => { const hit = list.find(x => x.name === name); return hit ? hit.amount : null; };
+
+    const group = title => `<tr class="group"><td colspan="${P ? 7 : 5}">${title}</td></tr>`;
+    const item = (key, isCost) => i => {
       const ratio = i.pct || share(i.amount);
       return `<tr><td class="r muted num">${i.no}</td><td class="indent">${esc(i.name)}</td>
-        <td class="r${negClass(i.amount)}">${amountSpan(i.amount)}</td><td class="r muted">${pctText(ratio)}</td><td style="width:140px">${bar(ratio)}</td></tr>`;
+        <td class="r${negClass(i.amount)}">${amountSpan(i.amount)}</td><td class="r muted">${pctText(ratio)}</td><td style="width:140px">${bar(ratio)}</td>
+        ${compare(i.amount, P ? before(P[key], i.name) : null, isCost)}</tr>`;
     };
-    const subtotal = (label, value) => `<tr class="subtotal"><td></td><td>${label}</td><td class="r${negClass(value)}">${amountSpan(value)}</td><td class="r">${pctText(share(value))}</td><td>${bar(share(value))}</td></tr>`;
-    const result = (label, value, final = false) => `<tr class="result${final ? ' final' : ''}"><td></td><td>${label}</td><td class="r${negClass(value)}">${amountSpan(value)}</td><td class="r${negClass(value)}">${pctText(share(value))}</td><td></td></tr>`;
+    const subtotal = (label, value, key, isCost) => `<tr class="subtotal"><td></td><td>${label}</td><td class="r${negClass(value)}">${amountSpan(value)}</td><td class="r">${pctText(share(value))}</td><td>${bar(share(value))}</td>${compare(value, P ? P[key] : null, isCost)}</tr>`;
+    const result = (label, value, key, final = false) => `<tr class="result${final ? ' final' : ''}"><td></td><td>${label}</td><td class="r${negClass(value)}">${amountSpan(value)}</td><td class="r${negClass(value)}">${pctText(share(value))}</td><td></td>${compare(value, P ? P[key] : null, false)}</tr>`;
 
     let rows = '';
-    if (D.revenue.length) rows += group('Ⅰ. 매출액') + D.revenue.map(item).join('') + subtotal('매출액 합계', D.revTotal);
-    if (D.cogs.length) rows += group('Ⅱ. 매출원가') + D.cogs.map(item).join('') + subtotal('매출원가 합계', D.cogsTotal) + result('매출총이익', D.grossProfit);
-    if (D.sga.length) rows += group('Ⅲ. 판매비와관리비') + D.sga.map(item).join('') + subtotal('판관비 합계', D.sgaTotal) + result('영업이익', D.opIncome);
-    if (D.nonOp.length) rows += group('Ⅳ. 영업외수익·비용') + D.nonOp.map(item).join('') + subtotal('영업외 합계', D.nonOpTotal);
-    rows += result('경상이익', D.netIncome, true);
+    if (D.revenue.length) rows += group('Ⅰ. 매출액') + D.revenue.map(item('revenue', false)).join('') + subtotal('매출액 합계', D.revTotal, 'revTotal', false);
+    if (D.cogs.length) rows += group('Ⅱ. 매출원가') + D.cogs.map(item('cogs', true)).join('') + subtotal('매출원가 합계', D.cogsTotal, 'cogsTotal', true) + result('매출총이익', D.grossProfit, 'grossProfit');
+    if (D.sga.length) rows += group('Ⅲ. 판매비와관리비') + D.sga.map(item('sga', true)).join('') + subtotal('판관비 합계', D.sgaTotal, 'sgaTotal', true) + result('영업이익', D.opIncome, 'opIncome');
+    if (D.nonOp.length) rows += group('Ⅳ. 영업외수익·비용') + D.nonOp.map(item('nonOp', false)).join('') + subtotal('영업외 합계', D.nonOpTotal, 'nonOpTotal', false);
+    rows += result('경상이익', D.netIncome, 'netIncome', true);
 
     panel.innerHTML = `
       <div class="toolbar">
@@ -333,7 +399,8 @@
         <span class="tag">총이익률 ${m.grossRate}%</span><span class="tag">원가율 ${m.cogsRate}%</span><span class="tag">판관비율 ${m.sgaRate}%</span>
       </div>
       <div class="table-wrap"><table>
-        <thead><tr><th class="r" style="width:52px">No</th><th>계정과목</th><th class="r" style="width:150px">금액</th><th class="r" style="width:100px">매출 대비</th><th style="width:140px"></th></tr></thead>
+        <thead><tr><th class="r" style="width:52px">No</th><th>계정과목</th><th class="r" style="width:150px">금액</th><th class="r" style="width:100px">매출 대비</th><th style="width:140px"></th>
+          ${P ? `<th class="r" style="width:120px">${esc(prev.label)}</th><th class="r" style="width:120px">증감</th>` : ''}</tr></thead>
         <tbody>${rows}</tbody>
       </table></div>`;
   }

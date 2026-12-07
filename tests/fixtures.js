@@ -11,7 +11,7 @@
  *  - 통장내역: 한 열에 여러 통장이 세로로 쌓인 배치, 잔액 0인 양식 안내 통장
  *  - 수익 계산: '합  계' 열, 분석 제외 시트(회사수익 계산)
  */
-const XLSX = require('xlsx');
+const XLSX = require('../assets/vendor/xlsx.full.min.js');
 
 /** 결정적 난수 (mulberry32) — 테스트 결과가 실행마다 같도록 한다 */
 function rng(seed) {

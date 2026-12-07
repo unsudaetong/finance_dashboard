@@ -18,6 +18,13 @@
     return String(value ?? '').replace(/[&<>"']/g, ch => ESCAPE_MAP[ch]);
   }
 
+  /** 사용자에게 그대로 보여줘도 되는 오류. 화면 코드가 e.userFacing 을 보고 문구를 고른다 */
+  function userError(message) {
+    const e = new Error(message);
+    e.userFacing = true;
+    return e;
+  }
+
   // ── 숫자 ──────────────────────────────────────────────────────
 
   const round1 = n => Math.round(n * 10) / 10;
@@ -210,7 +217,7 @@
   }
 
   UD.utils = {
-    esc, round1, round2, fmtInt, fmtAmount, amountSpan, pct, sum, average, median, stddev, deltaHtml,
+    esc, userError, round1, round2, fmtInt, fmtAmount, amountSpan, pct, sum, average, median, stddev, deltaHtml,
     dateStamp, dateTimeStamp, $, $$, debounce, icon, toast, emptyState, wireTabs, wireTableSort,
     kpi, chartPanel, legend,
   };

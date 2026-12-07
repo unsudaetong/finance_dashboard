@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  const XLSX = root.XLSX || (typeof require === 'function' ? require('xlsx') : null);
+  const XLSX = root.XLSX || (typeof require === 'function' ? require('../vendor/xlsx.full.min.js') : null);
 
   const readRows = sheet => XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
 
@@ -318,7 +318,75 @@
     };
   }
 
-  const api = { extractFinanceData, resolvePeriod, parseTxDate, matchAccountName };
+  // ──────────────────────────────────────────────────────────────
+  // 자료 점검
+  // ──────────────────────────────────────────────────────────────
+
+  /**
+   * 엑셀 자료가 앞뒤가 맞는지 점검한다. 보고서 숫자를 바꾸지는 않고, 사람이 확인할 항목만 알려 준다.
+   *  - 손익계산서: 합계 행 = 항목 합, 매출총이익·영업이익·경상이익 계산 관계
+   *  - 통장: 전월이월 + 입금 − 출금 = 당월말잔액
+   *  - 거래: 계정·통장이 비어 있는 거래, 조회 월이 아닌 달의 거래
+   * @param {object} D extractFinanceData() 결과
+   * @param {{year:number, month:number}} [period] resolvePeriod() 결과. 주면 다른 달 거래도 점검한다
+   * @returns {{level:'warn'|'info', title:string, detail:string}[]} 문제가 없으면 빈 배열
+   */
+  function checkIntegrity(D, period) {
+    const issues = [];
+    const TOLERANCE = 1;   // 원 단위 반올림 차이는 문제로 보지 않는다
+    const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
+    const differs = (a, b) => Math.abs(a - b) > TOLERANCE;
+    const sumOf = list => list.reduce((s, i) => s + i.amount, 0);
+    const add = (level, title, detail) => issues.push({ level, title, detail });
+
+    [['매출액', D.revenue, D.revTotal], ['매출원가', D.cogs, D.cogsTotal],
+     ['판관비', D.sga, D.sgaTotal], ['영업외손익', D.nonOp, D.nonOpTotal]].forEach(([label, list, total]) => {
+      const items = sumOf(list);
+      if (list.length && differs(items, total)) {
+        add('warn', `${label} 합계가 항목을 더한 값과 다릅니다`,
+          `합계 행 ${won(total)} · 항목 합 ${won(items)} · 차이 ${won(total - items)}. 엑셀 합계 수식의 범위에 빠진 행이 없는지 확인하세요.`);
+      }
+    });
+
+    [['매출총이익', D.grossProfit, D.revTotal - D.cogsTotal, '매출액 − 매출원가'],
+     ['영업이익', D.opIncome, D.grossProfit - D.sgaTotal, '매출총이익 − 판관비'],
+     ['경상이익', D.netIncome, D.opIncome + D.nonOpTotal, '영업이익 + 영업외손익']].forEach(([label, stated, computed, formula]) => {
+      if (differs(stated, computed)) {
+        add('warn', `${label}이 계산값과 다릅니다`, `엑셀 ${won(stated)} · ${formula} = ${won(computed)} · 차이 ${won(stated - computed)}`);
+      }
+    });
+
+    D.accounts.forEach(a => {
+      const computed = a.prev + a.totalIn - a.totalOut;
+      if (differs(computed, a.end)) {
+        add('warn', `${a.name}: 잔액이 거래내역과 맞지 않습니다`,
+          `전월이월 ${won(a.prev)} + 입금 ${won(a.totalIn)} − 출금 ${won(a.totalOut)} = ${won(computed)} · 당월말잔액 ${won(a.end)} · 차이 ${won(a.end - computed)}`);
+      }
+    });
+
+    const moving = D.transactions.filter(t => t.in || t.out);
+    const noAcct = moving.filter(t => !t.acct);
+    if (noAcct.length) {
+      add('warn', `계정이 지정되지 않은 거래 ${noAcct.length}건`,
+        `합계 ${won(noAcct.reduce((s, t) => s + t.in + t.out, 0))}. 손익계산서에 반영되지 않았을 수 있습니다.`);
+    }
+    const names = D.accounts.map(a => a.name);
+    const noBank = names.length ? moving.filter(t => !matchAccountName(names, t.bank)) : [];
+    if (noBank.length) {
+      add('warn', `통장을 알 수 없는 거래 ${noBank.length}건`, '거래통합의 통장 표기가 통장내역의 통장 이름과 맞지 않습니다.');
+    }
+    if (period && period.year && period.month) {
+      const prefix = `${period.year}-${String(period.month).padStart(2, '0')}`;
+      const others = D.transactions.filter(t => /^\d{4}-\d{2}/.test(t.date) && !t.date.startsWith(prefix));
+      if (others.length) {
+        add('info', `${period.year}년 ${period.month}월이 아닌 날짜의 거래 ${others.length}건`,
+          `${[...new Set(others.map(t => t.date.slice(0, 7)))].sort().join(', ')} 거래가 섞여 있습니다. 파일명의 연월이 맞는지 확인하세요.`);
+      }
+    }
+    return issues;
+  }
+
+  const api = { extractFinanceData, resolvePeriod, parseTxDate, matchAccountName, checkIntegrity };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.UD = root.UD || {};
   root.UD.parseFinance = api;

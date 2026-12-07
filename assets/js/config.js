@@ -7,7 +7,10 @@
   const UD = (root.UD = root.UD || {});
 
   UD.config = {
-    /** Firebase 웹 설정. apiKey는 비밀값이 아니며, 접근 통제는 Firestore 보안 규칙이 담당한다. */
+    /**
+     * Firebase 웹 설정. apiKey 는 비밀값이 아니다 (웹앱은 누구에게나 보인다).
+     * 접근 통제는 Firestore 보안 규칙(firestore.rules)과 Firebase 콘솔 설정이 담당한다 → README '보안' 참고.
+     */
     firebase: {
       apiKey: 'AIzaSyDukcWzGy6arw4I1VffY4QygLVzOEz-NHg',
       authDomain: 'finance-dashboard-a090d.firebaseapp.com',
@@ -25,6 +28,20 @@
      * 파일을 base64로 Firestore 문서에 넣는데, 문서 한도가 1MiB라 원본 기준 약 760KB가 상한이다.
      */
     maxUploadBytes: 760 * 1024,
+
+    /** 이보다 큰 파일은 읽지도 않는다 (브라우저가 멈추는 것을 막는다) */
+    maxParseBytes: 20 * 1024 * 1024,
+
+    /** 재무 파일을 한 번에 올릴 수 있는 개수 */
+    maxBatchFiles: 12,
+
+    /** 로그인 유지 */
+    session: {
+      /** false: 탭(브라우저)을 닫으면 로그아웃된다. true: 닫았다 열어도 로그인 유지 (개인 PC 전용일 때만) */
+      remember: false,
+      /** 이 시간(분) 동안 조작이 없으면 자동 로그아웃. 0 이면 끈다 */
+      idleMinutes: 30,
+    },
 
     /** 거래내역 표에 한 번에 그리는 최대 행 수 */
     txPageSize: 500,
