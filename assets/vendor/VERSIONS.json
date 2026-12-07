@@ -1,0 +1,59 @@
+{
+  "_설명": "외부 라이브러리 목록. 파일을 바꾸면 version·sha384 도 함께 고친다 (npm test 가 해시를 대조한다). 해시 계산: openssl dgst -sha384 -binary <파일> | openssl base64 -A",
+  "files": {
+    "xlsx.full.min.js": {
+      "name": "SheetJS (xlsx)",
+      "version": "0.20.3",
+      "license": "Apache-2.0",
+      "use": "엑셀 읽기·쓰기",
+      "source": "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
+      "bytes": 951904,
+      "sha384": "EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"
+    },
+    "chart.umd.min.js": {
+      "name": "Chart.js",
+      "version": "4.4.1",
+      "license": "MIT",
+      "use": "차트",
+      "source": "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js",
+      "bytes": 200807,
+      "sha384": "bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"
+    },
+    "html2canvas.min.js": {
+      "name": "html2canvas",
+      "version": "1.4.1",
+      "license": "MIT",
+      "use": "PNG 저장 (처음 저장할 때만 불러온다)",
+      "source": "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+      "bytes": 198689,
+      "sha384": "ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H"
+    },
+    "firebase-app-compat.js": {
+      "name": "Firebase JS SDK (app, compat)",
+      "version": "10.12.0",
+      "license": "Apache-2.0",
+      "use": "Firebase 공통",
+      "source": "https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js",
+      "bytes": 31444,
+      "sha384": "sEVIly94UBRLKWdkYoPpSG7GD/e79YHMrxVyZaOk712Ga7+EAw6w1EFi+xBzBdd+"
+    },
+    "firebase-firestore-compat.js": {
+      "name": "Firebase JS SDK (firestore, compat)",
+      "version": "10.12.0",
+      "license": "Apache-2.0",
+      "use": "파일 보관",
+      "source": "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js",
+      "bytes": 341173,
+      "sha384": "M481iNZJtbpypKgvlvZ+78Giq0BsewFLk5r2k+MOcGXlwKCc27DQRZ+WCV/zpmpC"
+    },
+    "firebase-auth-compat.js": {
+      "name": "Firebase JS SDK (auth, compat)",
+      "version": "10.12.0",
+      "license": "Apache-2.0",
+      "use": "로그인",
+      "source": "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js",
+      "bytes": 139582,
+      "sha384": "EkqK+ezBWJuvO3hfrSx2iVqr3YQbhmnzn8kPhOpBZ+0GMVU5oGSgptwIu8D84HjE"
+    }
+  }
+}

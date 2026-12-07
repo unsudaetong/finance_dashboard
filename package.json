@@ -1,0 +1,12 @@
+{
+  "name": "unsudaetong-dashboard",
+  "version": "2.1.0",
+  "private": true,
+  "description": "운수대통로지스 경영 분석 대시보드 (정적 웹앱)",
+  "scripts": {
+    "test": "node --test",
+    "test:smoke": "node tests/smoke.js",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-ud \"node tests/rules.emulator.mjs\"",
+    "serve": "python3 -m http.server 8080"
+  }
+}

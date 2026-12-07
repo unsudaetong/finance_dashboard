@@ -1,0 +1,24 @@
+# main 에 올리거나 PR 을 열면 파서·보안 설정 검사(npm test)를 자동으로 돌린다.
+# 외부 패키지를 설치하지 않는다 (테스트는 저장소 안의 파일만 쓴다).
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
