@@ -1,0 +1,13 @@
+{
+  "name": "unsudaetong-dashboard",
+  "version": "2.0.0",
+  "private": true,
+  "description": "운수대통로지스 경영 분석 대시보드 (정적 웹앱)",
+  "scripts": {
+    "test": "node --test",
+    "serve": "python3 -m http.server 8080"
+  },
+  "devDependencies": {
+    "xlsx": "^0.18.5"
+  }
+}
